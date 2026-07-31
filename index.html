@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Atlas AQI — Qualité de l'air</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  :root{
+    --navy-1:#0B1F4B;
+    --navy-2:#1B3E8C;
+    --bg:#EEF1F7;
+    --card:#FFFFFF;
+    --card-soft:#FAFBFD;
+    --line:#E4E8F1;
+    --ink:#101828;
+    --ink-dim:#667085;
+    --ink-faint:#98A2B3;
+    --orange:#F2994A;
+    --red:#D64545;
+    --green:#1F9D66;
+    --shadow: 0 1px 2px rgba(16,24,40,0.04), 0 4px 16px rgba(16,24,40,0.06);
+    --chart-grid:#EEF1F7;
+    --chart-tick:#667085;
+    --tooltip-bg:#101828;
+    --tooltip-text:#ffffff;
+  }
+  :root[data-theme="dark"]{
+    --bg:#0B1420;
+    --card:#141E2E;
+    --card-soft:#1B2739;
+    --line:#24304A;
+    --line:#24324A;
+    --ink:#EDF1F6;
+    --ink-dim:#93A1B3;
+    --ink-faint:#5C6B7E;
+    --shadow: 0 1px 2px rgba(0,0,0,0.25), 0 8px 24px rgba(0,0,0,0.35);
+    --chart-grid:#1E2A3C;
+    --chart-tick:#7C8CA3;
+    --tooltip-bg:#1E2A3C;
+    --tooltip-text:#EDF1F6;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  body{
+    background:var(--bg);
+    color:var(--ink);
+    font-family:'Inter', sans-serif;
+    -webkit-font-smoothing:antialiased;
+    transition:background .35s ease, color .35s ease;
+  }
+  h1,h2,h3, .num, .brand-mark{font-family:'Poppins', sans-serif;}
+  .wrap{max-width:1240px; margin:0 auto; padding:28px 24px 70px;}
+
+  /* ---- BANNER ---- */
+  .banner{
+    background:
+      radial-gradient(circle at 1px 1px, rgba(255,255,255,0.08) 1.4px, transparent 0),
+      linear-gradient(120deg, var(--navy-1), var(--navy-2) 70%);
+    background-size: 22px 22px, 200% 200%;
+    border-radius:20px; padding:34px 40px; color:#fff;
+    display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:20px;
+    box-shadow:var(--shadow); margin-bottom:24px;
+    position:relative; overflow:hidden;
+  }
+  .banner h1{font-size:30px; font-weight:700; letter-spacing:-0.01em;}
+  .banner .sub{font-size:13.5px; color:rgba(255,255,255,0.72); margin-top:6px;}
+  .filter-box{
+    background:rgba(255,255,255,0.1); border:1px solid rgba(255,255,255,0.22);
+    border-radius:12px; padding:10px 16px;
+  }
+  .filter-box label{display:block; font-size:11px; color:rgba(255,255,255,0.65); margin-bottom:5px; text-transform:uppercase; letter-spacing:.04em;}
+  .filter-box select{
+    background:transparent; border:none; color:#fff; font-family:'Inter'; font-weight:600;
+    font-size:14.5px; outline:none; -webkit-appearance:none; appearance:none;
+    padding-right:20px;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat:no-repeat; background-position:right center;
+  }
+  .filter-box select option{color:#101828;}
+
+  .theme-btn{
+    width:40px; height:40px; border-radius:12px; cursor:pointer;
+    background:rgba(255,255,255,0.1); border:1px solid rgba(255,255,255,0.22);
+    color:#fff; display:flex; align-items:center; justify-content:center;
+    transition:background .2s ease, transform .2s ease;
+  }
+  .theme-btn:hover{background:rgba(255,255,255,0.18); transform:translateY(-1px);}
+  .theme-btn svg{width:19px; height:19px;}
+
+  /* ---- KPI ROW ---- */
+  .kpis{display:grid; grid-template-columns:repeat(4,1fr); gap:18px; margin-bottom:24px;}
+  .kpi-card{
+    background:var(--card); border-radius:16px; padding:22px 24px;
+    box-shadow:var(--shadow); border:1px solid var(--line);
+    border-left:3px solid var(--line); position:relative; overflow:hidden;
+  }
+  .kpi-card .icon{
+    position:absolute; top:20px; right:20px; width:34px; height:34px; opacity:.12;
+  }
+  .kpi-card.accent-neutral{border-left-color:var(--navy-2);}
+  .kpi-card.accent-red{border-left-color:var(--red);}
+  .kpi-card.accent-green{border-left-color:var(--green);}
+  .kpi-card .num{font-size:30px; font-weight:700;}
+  .kpi-card .label{font-size:13px; color:var(--ink-dim); margin-top:4px;}
+  .kpi-card .city-num{font-size:22px; font-weight:700;}
+  .kpi-card .tag{
+    display:inline-block; font-size:11.5px; font-weight:600; padding:3px 9px;
+    border-radius:20px; margin:6px 0 8px;
+  }
+  .tag.red{background:#FDECEC; color:var(--red);}
+  .tag.green{background:#E9F9F1; color:var(--green);}
+  .kpi-card .quality{font-size:12.5px; color:var(--ink-dim);}
+
+  /* ---- PANELS ROW ---- */
+  .row2{display:grid; grid-template-columns:1.15fr 0.85fr; gap:18px; margin-bottom:24px;}
+  .panel{
+    background:var(--card); border-radius:16px; box-shadow:var(--shadow);
+    border:1px solid var(--line); overflow:hidden;
+  }
+  .panel-head{
+    background:linear-gradient(120deg, var(--navy-1), var(--navy-2));
+    color:#fff; padding:14px 22px; font-weight:600; font-size:15px;
+  }
+  .panel-body{padding:20px 22px;}
+  #map{height:320px; border-radius:0 0 16px 16px; background:linear-gradient(160deg,#EAF1FB,#F4F7FC);}
+  .bar-chart-box{height:320px;}
+
+  /* ---- SECTION HEADERS for lower panels ---- */
+  .section-title{font-size:19px; font-weight:700; margin:6px 0 4px;}
+  .section-sub{font-size:13px; color:var(--ink-dim); margin-bottom:16px;}
+  .full-panel{margin-bottom:24px;}
+
+  /* Small multiples */
+  .multiples{display:grid; grid-template-columns:repeat(5,1fr); gap:14px; padding:20px 22px;}
+  .mchart{border:1px solid var(--line); border-radius:12px; padding:14px 14px 10px; background:var(--card-soft);}
+  .mchart .mtitle{display:flex; justify-content:space-between; align-items:baseline; margin-bottom:8px;}
+  .mchart .name{font-weight:600; font-size:13px;}
+  .mchart .val{font-size:12px; color:var(--ink-dim); font-weight:600;}
+  .mchart .mbox{height:80px;}
+
+  /* Table */
+  table{width:100%; border-collapse:collapse; font-size:13.5px;}
+  thead th{
+    text-align:left; font-size:11px; text-transform:uppercase; letter-spacing:.04em;
+    color:var(--ink-faint); font-weight:600; padding:0 12px 12px; border-bottom:1px solid var(--line);
+  }
+  tbody td{padding:13px 12px; border-bottom:1px solid var(--line);}
+  tbody tr:last-child td{border-bottom:none;}
+  tbody tr{transition:background .15s;}
+  tbody tr:hover{background:var(--card-soft);}
+  .city-cell{font-weight:600; display:flex; align-items:center; gap:8px;}
+  .dot{width:9px; height:9px; border-radius:50%; display:inline-block;}
+  .bar-cell{position:relative;}
+  .bar-cell .track{position:absolute; left:12px; right:12px; top:8px; bottom:8px; background:#EEF1F7; border-radius:5px; z-index:0;}
+  .bar-cell .fill{position:absolute; left:12px; top:8px; bottom:8px; border-radius:5px; z-index:0; opacity:.5;}
+  .bar-cell .numv{position:relative; z-index:1; font-weight:600;}
+
+  /* Heatmap */
+  .heatmap{display:grid; grid-template-columns:64px repeat(7,1fr); gap:5px; padding:20px 22px;}
+  .hcell{aspect-ratio:1.5; display:flex; align-items:center; justify-content:center; font-size:12px; border-radius:8px; font-weight:600;}
+  .hcell.head{background:transparent; color:var(--ink-faint); font-size:10.5px; text-transform:uppercase; font-weight:600;}
+  .hcell.rowhead{background:transparent; color:var(--ink-dim); justify-content:flex-start; font-weight:600; font-size:12px;}
+
+  footer{text-align:center; padding:20px 0 0; font-size:12.5px; color:var(--ink-faint);}
+  footer a{color:var(--navy-2); text-decoration:none; font-weight:600;}
+
+  /* ---- MOTION ---- */
+  @keyframes fadeUp{ from{opacity:0; transform:translateY(18px);} to{opacity:1; transform:translateY(0);} }
+  @keyframes auroraShift{
+    0%{background-position:0% 50%;} 50%{background-position:100% 50%;} 100%{background-position:0% 50%;}
+  }
+  @keyframes pulseDot{
+    0%{box-shadow:0 0 0 0 rgba(52,211,153,0.55);} 70%{box-shadow:0 0 0 8px rgba(52,211,153,0);} 100%{box-shadow:0 0 0 0 rgba(52,211,153,0);}
+  }
+  .banner{
+    background-size:22px 22px, 200% 200%;
+    animation:auroraShift 14s ease infinite;
+  }
+  .live-pulse{
+    display:inline-flex; align-items:center; gap:7px; font-size:11.5px; color:rgba(255,255,255,0.75);
+    margin-top:10px;
+  }
+  .live-pulse .dot{
+    width:7px; height:7px; border-radius:50%; background:#34D399; animation:pulseDot 2s infinite;
+  }
+  .reveal{ opacity:0; }
+  .reveal.in{ animation:fadeUp .7s cubic-bezier(.22,.9,.35,1) forwards; }
+  .kpi-card, .panel{ transition:transform .28s ease, box-shadow .28s ease, background .35s ease, border-color .35s ease; }
+  .kpi-card:hover, .panel:hover{ transform:translateY(-3px); box-shadow:0 8px 24px rgba(16,24,40,0.10); }
+  tbody tr{ transition:background .15s, opacity .3s; }
+  @media (prefers-reduced-motion: reduce){
+    .banner, .live-pulse .dot{ animation:none; }
+    .reveal{ opacity:1; animation:none; }
+  }
+
+  @media (max-width: 900px){
+    .kpis{grid-template-columns:repeat(2,1fr);}
+    .row2{grid-template-columns:1fr;}
+    .multiples{grid-template-columns:repeat(2,1fr);}
+    .banner{padding:26px;}
+    .heatmap{grid-template-columns:50px repeat(7,minmax(0,1fr)); font-size:10px;}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="banner">
+    <div>
+      <h1>Qualité de l'air — Atlas AQI</h1>
+      <div class="sub" id="banner-sub">Chargement…</div>
+      <div class="live-pulse"><span class="dot"></span>Collecte automatisée, heure par heure</div>
+    </div>
+    <div style="display:flex; align-items:center; gap:14px;">
+      <button id="theme-toggle" class="theme-btn" aria-label="Basculer mode clair / sombre" title="Mode clair / sombre">
+        <svg id="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+        <svg id="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="display:none;"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/></svg>
+      </button>
+      <div class="filter-box">
+        <label>Filtrer par ville</label>
+        <select id="city-filter"></select>
+      </div>
+    </div>
+  </div>
+
+  <div class="kpis reveal" id="kpis"></div>
+
+  <div class="row2 reveal">
+    <div class="panel">
+      <div class="panel-head">AQI moyen par ville</div>
+      <div class="panel-body bar-chart-box"><canvas id="chart-bar"></canvas></div>
+    </div>
+    <div class="panel">
+      <div class="panel-head">Localisation des villes</div>
+      <div id="map"></div>
+    </div>
+  </div>
+
+  <div class="panel full-panel reveal">
+    <div class="panel-head">Évolution quotidienne de l'AQI</div>
+    <div class="panel-body" style="height:300px;"><canvas id="chart-evolution"></canvas></div>
+  </div>
+
+  <div class="panel full-panel reveal">
+    <div class="panel-head">Rythme journalier (0–23h)</div>
+    <div class="multiples" id="multiples"></div>
+  </div>
+
+  <div class="panel full-panel reveal">
+    <div class="panel-head">Comparaison des polluants</div>
+    <div class="panel-body">
+      <table>
+        <thead><tr><th>Ville</th><th>AQI</th><th>PM2.5</th><th>PM10</th><th>CO</th><th>NO₂</th><th>O₃</th><th>SO₂</th></tr></thead>
+        <tbody id="table-body"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="panel full-panel reveal">
+    <div class="panel-head">Corrélation entre polluants</div>
+    <div class="heatmap" id="heatmap"></div>
+  </div>
+
+  <footer>
+    Pipeline : GitHub Actions → PostgreSQL (Supabase) → analyse Python · <a href="https://github.com/cassyraobijaona/air-quality-pipeline" target="_blank">Voir le dépôt</a>
+  </footer>
+</div>
+
+<script>
+const DATA = {"meta": {"total_records": 10840, "n_cities": 5, "date_min": "2026-04-23", "date_max": "2026-07-31", "global_aqi_mean": 2.45}, "cities": [{"ville": "Beijing", "pays": "CN", "lat": 39.9042, "lon": 116.4074, "n": 2158, "aqi_mean": 4.09, "aqi_std": 0.93, "pm2_5_mean": 70.98, "pm2_5_std": 38.71, "pm10_mean": 81.41, "pm10_std": 42.22, "co_mean": 331.73, "co_std": 112.03, "no2_mean": 15.97, "no2_std": 11.05, "o3_mean": 87.07, "o3_std": 51.85, "so2_mean": 15.88, "so2_std": 8.41, "nh3_mean": 15.04, "nh3_std": 10.47, "no_mean": 1.01, "no_std": 2.21}, {"ville": "Delhi", "pays": "IN", "lat": 28.7041, "lon": 77.1025, "n": 2135, "aqi_mean": 3.04, "aqi_std": 0.79, "pm2_5_mean": 32.54, "pm2_5_std": 17.63, "pm10_mean": 64.27, "pm10_std": 28.17, "co_mean": 298.21, "co_std": 155.63, "no2_mean": 7.39, "no2_std": 5.77, "o3_mean": 84.78, "o3_std": 35.25, "so2_mean": 2.87, "so2_std": 1.92, "nh3_mean": 21.27, "nh3_std": 16.42, "no_mean": 0.18, "no_std": 0.44}, {"ville": "Los Angeles", "pays": "US", "lat": 34.0522, "lon": -118.2437, "n": 2183, "aqi_mean": 2.18, "aqi_std": 0.4, "pm2_5_mean": 4.84, "pm2_5_std": 2.31, "pm10_mean": 14.34, "pm10_std": 6.69, "co_mean": 100.83, "co_std": 18.48, "no2_mean": 0.32, "no2_std": 0.17, "o3_mean": 86.2, "o3_std": 14.06, "so2_mean": 0.63, "so2_std": 0.26, "nh3_mean": 0.01, "nh3_std": 0.05, "no_mean": 0.02, "no_std": 0.03}, {"ville": "Paris", "pays": "FR", "lat": 48.8566, "lon": 2.3522, "n": 2182, "aqi_mean": 1.77, "aqi_std": 0.65, "pm2_5_mean": 4.26, "pm2_5_std": 4.27, "pm10_mean": 6.28, "pm10_std": 6.92, "co_mean": 103.03, "co_std": 20.78, "no2_mean": 1.86, "no2_std": 1.25, "o3_mean": 68.61, "o3_std": 26.45, "so2_mean": 0.36, "so2_std": 0.34, "nh3_mean": 3.49, "nh3_std": 2.93, "no_mean": 0.17, "no_std": 0.36}, {"ville": "Antananarivo", "pays": "MG", "lat": -18.8792, "lon": 47.5079, "n": 2182, "aqi_mean": 1.18, "aqi_std": 0.38, "pm2_5_mean": 5.21, "pm2_5_std": 4.15, "pm10_mean": 7.88, "pm10_std": 5.52, "co_mean": 136.77, "co_std": 63.7, "no2_mean": 0.99, "no2_std": 0.81, "o3_mean": 36.15, "o3_std": 13.35, "so2_mean": 0.26, "so2_std": 0.2, "nh3_mean": 0.94, "nh3_std": 0.87, "no_mean": 0.03, "no_std": 0.07}], "daily_series": {"Antananarivo": {"dates": ["2026-04-23", "2026-04-24", "2026-04-25", "2026-04-26", "2026-04-27", "2026-04-28", "2026-04-29", "2026-04-30", "2026-05-01", "2026-05-02", "2026-05-03", "2026-05-04", "2026-05-05", "2026-05-06", "2026-05-07", "2026-05-08", "2026-05-09", "2026-05-10", "2026-05-11", "2026-05-12", "2026-05-13", "2026-05-14", "2026-05-15", "2026-05-16", "2026-05-17", "2026-05-18", "2026-05-19", "2026-05-20", "2026-05-21", "2026-05-22", "2026-05-23", "2026-05-24", "2026-05-25", "2026-05-26", "2026-05-27", "2026-05-28", "2026-05-29", "2026-05-30", "2026-05-31", "2026-06-01", "2026-06-02", "2026-06-03", "2026-06-04", "2026-06-05", "2026-06-06", "2026-06-07", "2026-06-08", "2026-06-09", "2026-06-10", "2026-06-11", "2026-06-12", "2026-06-13", "2026-06-14", "2026-06-15", "2026-06-16", "2026-06-17", "2026-06-18", "2026-06-19", "2026-06-20", "2026-06-21", "2026-06-22", "2026-06-23", "2026-06-24", "2026-06-25", "2026-06-26", "2026-06-27", "2026-06-28", "2026-06-29", "2026-06-30", "2026-07-01", "2026-07-02", "2026-07-03", "2026-07-04", "2026-07-05", "2026-07-06", "2026-07-07", "2026-07-08", "2026-07-09", "2026-07-10", "2026-07-11", "2026-07-12", "2026-07-13", "2026-07-14", "2026-07-15", "2026-07-16", "2026-07-17", "2026-07-18", "2026-07-19", "2026-07-20", "2026-07-21", "2026-07-22", "2026-07-23", "2026-07-24", "2026-07-25", "2026-07-26", "2026-07-27", "2026-07-28", "2026-07-29", "2026-07-30", "2026-07-31"], "aqi": [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.29, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.08, 1.5, 1.17, 1.0, 1.0, 1.0, 1.0, 1.04, 1.08, 1.17, 1.21, 1.17, 1.0, 1.0, 1.0, 1.0, 1.21, 1.38, 1.71, 1.79, 1.0, 1.0, 1.0, 1.21, 1.46, 1.62, 1.17, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.25, 1.71, 1.75, 1.79, 1.12, 1.0, 1.0, 1.0, 1.25, 2.0, 1.52, 1.38, 1.12, 1.29, 1.58, 1.88, 1.79, 1.58, 1.33, 1.54, 1.5, 1.75, 1.42, 1.7, 1.75, 1.67, 1.67, 1.89, 1.7, 1.67, 1.22], "pm2_5": [1.0, 1.05, 1.32, 2.09, 3.02, 4.35, 4.65, 1.42, 1.9, 4.11, 4.28, 3.83, 3.38, 4.75, 3.61, 3.17, 2.9, 2.97, 4.18, 3.43, 3.7, 2.67, 2.5, 2.58, 2.3, 2.98, 2.69, 4.01, 2.69, 1.98, 2.45, 3.76, 6.79, 8.92, 6.96, 5.89, 5.1, 4.23, 4.94, 5.77, 5.85, 6.78, 6.54, 7.04, 4.19, 2.7, 2.59, 1.56, 5.1, 6.62, 9.11, 9.77, 5.2, 2.36, 2.81, 5.84, 7.78, 7.48, 3.0, 1.68, 2.98, 4.02, 3.72, 2.77, 1.68, 0.86, 1.54, 2.16, 3.25, 6.36, 10.09, 13.53, 12.07, 6.31, 2.5, 1.11, 2.41, 7.95, 15.03, 8.46, 8.24, 6.58, 7.72, 10.78, 9.04, 11.61, 11.25, 9.31, 9.66, 10.73, 10.4, 7.28, 9.55, 9.07, 8.84, 10.73, 14.36, 13.84, 12.5, 9.39]}, "Beijing": {"dates": ["2026-04-23", "2026-04-24", "2026-04-25", "2026-04-26", "2026-04-27", "2026-04-28", "2026-04-29", "2026-04-30", "2026-05-01", "2026-05-02", "2026-05-03", "2026-05-04", "2026-05-05", "2026-05-06", "2026-05-07", "2026-05-08", "2026-05-09", "2026-05-10", "2026-05-11", "2026-05-12", "2026-05-13", "2026-05-14", "2026-05-15", "2026-05-16", "2026-05-17", "2026-05-18", "2026-05-19", "2026-05-20", "2026-05-21", "2026-05-22", "2026-05-23", "2026-05-24", "2026-05-25", "2026-05-26", "2026-05-27", "2026-05-28", "2026-05-29", "2026-05-30", "2026-05-31", "2026-06-01", "2026-06-02", "2026-06-03", "2026-06-04", "2026-06-05", "2026-06-06", "2026-06-07", "2026-06-08", "2026-06-09", "2026-06-10", "2026-06-11", "2026-06-12", "2026-06-13", "2026-06-14", "2026-06-15", "2026-06-16", "2026-06-17", "2026-06-18", "2026-06-19", "2026-06-20", "2026-06-21", "2026-06-22", "2026-06-23", "2026-06-24", "2026-06-25", "2026-06-26", "2026-06-27", "2026-06-28", "2026-06-29", "2026-06-30", "2026-07-01", "2026-07-02", "2026-07-03", "2026-07-04", "2026-07-05", "2026-07-06", "2026-07-07", "2026-07-08", "2026-07-09", "2026-07-10", "2026-07-11", "2026-07-12", "2026-07-13", "2026-07-14", "2026-07-15", "2026-07-16", "2026-07-17", "2026-07-18", "2026-07-19", "2026-07-20", "2026-07-21", "2026-07-22", "2026-07-23", "2026-07-24", "2026-07-25", "2026-07-26", "2026-07-27", "2026-07-28", "2026-07-29", "2026-07-30", "2026-07-31"], "aqi": [4.82, 5.0, 4.88, 4.88, 3.17, 2.83, 3.17, 4.88, 4.92, 3.04, 2.5, 3.88, 4.08, 3.62, 2.54, 3.96, 5.0, 3.42, 3.0, 4.91, 5.0, 5.0, 4.88, 3.33, 2.92, 3.29, 4.0, 3.0, 3.46, 4.71, 5.0, 5.0, 2.96, 3.54, 4.08, 2.71, 3.33, 4.17, 4.42, 4.88, 5.0, 4.12, 4.54, 4.04, 3.46, 2.96, 3.38, 2.38, 2.88, 3.33, 4.92, 4.58, 5.0, 4.96, 4.33, 4.96, 5.0, 4.62, 3.42, 3.46, 3.5, 4.75, 5.0, 3.04, 3.46, 4.08, 4.83, 4.38, 4.75, 3.88, 4.42, 4.46, 4.67, 4.12, 3.29, 4.21, 4.58, 4.04, 4.0, 3.48, 4.62, 3.67, 4.08, 4.38, 4.71, 3.25, 4.71, 4.5, 4.33, 5.0, 5.0, 4.83, 5.0, 5.0, 4.7, 4.44, 4.11, 4.0, 3.56, 4.22], "pm2_5": [89.09, 108.89, 94.32, 97.82, 33.58, 26.71, 34.84, 103.5, 151.22, 31.74, 20.14, 60.68, 82.16, 52.33, 14.43, 54.63, 136.78, 45.97, 34.08, 99.94, 145.3, 113.96, 98.23, 47.31, 36.26, 37.76, 66.54, 34.3, 48.65, 93.44, 159.29, 166.36, 37.06, 49.08, 68.11, 21.24, 39.06, 55.69, 73.68, 100.25, 112.91, 69.15, 84.98, 68.88, 46.15, 28.29, 35.73, 21.54, 35.34, 36.99, 113.74, 80.72, 101.4, 97.54, 75.94, 99.8, 92.77, 76.26, 43.75, 39.49, 37.96, 90.3, 109.06, 35.63, 36.74, 56.38, 86.67, 78.91, 95.63, 56.68, 69.67, 74.08, 90.13, 59.74, 38.24, 66.45, 86.3, 63.71, 63.18, 50.63, 85.45, 53.99, 65.89, 68.78, 128.4, 39.91, 82.47, 81.14, 70.38, 99.03, 121.09, 105.85, 111.54, 135.21, 87.32, 71.9, 72.87, 66.0, 53.73, 70.11]}, "Delhi": {"dates": ["2026-04-23", "2026-04-24", "2026-04-25", "2026-04-26", "2026-04-27", "2026-04-28", "2026-04-29", "2026-04-30", "2026-05-01", "2026-05-02", "2026-05-03", "2026-05-04", "2026-05-05", "2026-05-06", "2026-05-07", "2026-05-08", "2026-05-09", "2026-05-10", "2026-05-11", "2026-05-12", "2026-05-13", "2026-05-14", "2026-05-15", "2026-05-16", "2026-05-17", "2026-05-18", "2026-05-19", "2026-05-20", "2026-05-21", "2026-05-22", "2026-05-23", "2026-05-24", "2026-05-25", "2026-05-26", "2026-05-27", "2026-05-28", "2026-05-29", "2026-05-30", "2026-05-31", "2026-06-01", "2026-06-02", "2026-06-03", "2026-06-04", "2026-06-05", "2026-06-06", "2026-06-07", "2026-06-08", "2026-06-09", "2026-06-10", "2026-06-11", "2026-06-12", "2026-06-13", "2026-06-14", "2026-06-15", "2026-06-16", "2026-06-17", "2026-06-18", "2026-06-19", "2026-06-20", "2026-06-21", "2026-06-22", "2026-06-23", "2026-06-24", "2026-06-25", "2026-06-26", "2026-06-27", "2026-06-28", "2026-06-29", "2026-06-30", "2026-07-01", "2026-07-02", "2026-07-03", "2026-07-04", "2026-07-05", "2026-07-06", "2026-07-07", "2026-07-08", "2026-07-09", "2026-07-10", "2026-07-11", "2026-07-12", "2026-07-13", "2026-07-14", "2026-07-15", "2026-07-16", "2026-07-17", "2026-07-18", "2026-07-19", "2026-07-20", "2026-07-21", "2026-07-22", "2026-07-23", "2026-07-24", "2026-07-25", "2026-07-26", "2026-07-27", "2026-07-28", "2026-07-29", "2026-07-30", "2026-07-31"], "aqi": [3.0, 3.42, 2.79, 3.0, 3.33, 3.17, 3.25, 3.29, 4.0, 3.88, 4.04, 3.5, 4.17, 3.92, 3.67, 4.08, 4.04, 4.0, 4.0, 4.35, 4.29, 3.54, 3.46, 3.33, 3.0, 3.42, 3.0, 3.13, 3.58, 3.21, 3.58, 3.0, 3.04, 3.33, 3.25, 3.54, 3.67, 4.0, 3.5, 3.71, 3.67, 3.96, 2.83, 2.71, 3.0, 3.0, 3.54, 3.96, 3.38, 3.54, 3.58, 3.38, 2.92, 2.67, 2.67, 2.83, 3.0, 2.52, 2.38, 2.0, 2.21, 2.0, 2.33, 3.0, 2.62, 3.0, 2.96, 2.42, 2.0, 2.0, 2.17, 2.12, 2.42, 2.96, 2.75, 2.58, 2.75, 2.58, 2.0, 2.52, 3.04, 3.21, 3.33, 2.71, 2.12, 2.12, 2.0, 1.88, 1.33, 2.0, 2.58, 3.0, 2.9, 2.09, 2.2, 2.44, 2.22, 2.2, 2.44, 2.22], "pm2_5": [27.99, 41.45, 27.2, 30.6, 36.4, 35.44, 45.82, 41.83, 58.67, 57.78, 60.54, 45.85, 60.42, 51.93, 47.96, 58.31, 64.27, 66.52, 71.52, 69.45, 70.1, 51.29, 42.62, 35.81, 30.04, 30.3, 23.93, 24.09, 31.43, 33.15, 36.23, 36.59, 23.02, 22.32, 26.83, 44.33, 53.04, 61.46, 48.64, 49.79, 44.41, 49.2, 32.05, 25.83, 27.04, 27.47, 36.06, 38.1, 31.41, 34.69, 50.15, 49.18, 28.83, 23.36, 21.51, 24.48, 23.68, 20.96, 16.07, 15.04, 17.03, 15.8, 20.78, 26.23, 22.34, 27.15, 26.2, 16.15, 13.0, 15.43, 20.64, 16.58, 21.36, 23.26, 19.43, 24.76, 31.88, 29.4, 20.17, 16.39, 22.96, 23.23, 21.79, 17.43, 13.3, 12.26, 10.63, 8.4, 8.72, 13.58, 29.64, 36.81, 34.68, 18.59, 19.7, 20.8, 23.72, 19.16, 24.92, 20.01]}, "Los Angeles": {"dates": ["2026-04-23", "2026-04-24", "2026-04-25", "2026-04-26", "2026-04-27", "2026-04-28", "2026-04-29", "2026-04-30", "2026-05-01", "2026-05-02", "2026-05-03", "2026-05-04", "2026-05-05", "2026-05-06", "2026-05-07", "2026-05-08", "2026-05-09", "2026-05-10", "2026-05-11", "2026-05-12", "2026-05-13", "2026-05-14", "2026-05-15", "2026-05-16", "2026-05-17", "2026-05-18", "2026-05-19", "2026-05-20", "2026-05-21", "2026-05-22", "2026-05-23", "2026-05-24", "2026-05-25", "2026-05-26", "2026-05-27", "2026-05-28", "2026-05-29", "2026-05-30", "2026-05-31", "2026-06-01", "2026-06-02", "2026-06-03", "2026-06-04", "2026-06-05", "2026-06-06", "2026-06-07", "2026-06-08", "2026-06-09", "2026-06-10", "2026-06-11", "2026-06-12", "2026-06-13", "2026-06-14", "2026-06-15", "2026-06-16", "2026-06-17", "2026-06-18", "2026-06-19", "2026-06-20", "2026-06-21", "2026-06-22", "2026-06-23", "2026-06-24", "2026-06-25", "2026-06-26", "2026-06-27", "2026-06-28", "2026-06-29", "2026-06-30", "2026-07-01", "2026-07-02", "2026-07-03", "2026-07-04", "2026-07-05", "2026-07-06", "2026-07-07", "2026-07-08", "2026-07-09", "2026-07-10", "2026-07-11", "2026-07-12", "2026-07-13", "2026-07-14", "2026-07-15", "2026-07-16", "2026-07-17", "2026-07-18", "2026-07-19", "2026-07-20", "2026-07-21", "2026-07-22", "2026-07-23", "2026-07-24", "2026-07-25", "2026-07-26", "2026-07-27", "2026-07-28", "2026-07-29", "2026-07-30", "2026-07-31"], "aqi": [2.47, 2.79, 3.0, 3.0, 3.0, 3.0, 2.92, 3.0, 3.0, 3.0, 3.0, 2.38, 2.88, 2.79, 2.38, 2.25, 2.25, 2.12, 2.0, 2.0, 2.21, 2.25, 2.25, 2.17, 2.29, 2.0, 2.0, 2.74, 2.21, 2.12, 2.25, 2.12, 2.33, 2.5, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.25, 2.0, 2.08, 2.0, 2.0, 2.0, 2.0, 2.0, 1.62, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 1.58, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 1.56, 1.67, 2.0], "pm2_5": [3.45, 6.44, 3.19, 0.65, 0.89, 2.19, 4.62, 7.3, 7.25, 5.37, 2.6, 0.85, 0.57, 1.95, 4.51, 5.99, 5.99, 5.58, 6.04, 5.5, 3.66, 3.69, 5.4, 6.4, 6.1, 5.8, 5.41, 9.69, 8.57, 6.97, 3.93, 2.68, 1.6, 1.91, 2.22, 1.45, 1.56, 4.07, 6.33, 7.59, 7.83, 7.54, 6.88, 6.23, 4.32, 4.16, 4.7, 4.69, 6.57, 6.69, 4.23, 7.47, 6.24, 6.52, 5.98, 4.99, 3.2, 1.25, 1.32, 2.03, 2.94, 3.8, 4.08, 3.34, 3.51, 3.36, 3.28, 5.66, 3.98, 3.81, 3.98, 3.83, 3.31, 3.35, 3.67, 4.23, 5.45, 6.32, 8.92, 7.75, 5.11, 5.48, 7.02, 7.99, 7.98, 11.38, 8.2, 5.14, 4.76, 6.24, 4.93, 5.32, 6.13, 6.02, 6.89, 6.04, 5.92, 5.75, 5.96, 6.63]}, "Paris": {"dates": ["2026-04-23", "2026-04-24", "2026-04-25", "2026-04-26", "2026-04-27", "2026-04-28", "2026-04-29", "2026-04-30", "2026-05-01", "2026-05-02", "2026-05-03", "2026-05-04", "2026-05-05", "2026-05-06", "2026-05-07", "2026-05-08", "2026-05-09", "2026-05-10", "2026-05-11", "2026-05-12", "2026-05-13", "2026-05-14", "2026-05-15", "2026-05-16", "2026-05-17", "2026-05-18", "2026-05-19", "2026-05-20", "2026-05-21", "2026-05-22", "2026-05-23", "2026-05-24", "2026-05-25", "2026-05-26", "2026-05-27", "2026-05-28", "2026-05-29", "2026-05-30", "2026-05-31", "2026-06-01", "2026-06-02", "2026-06-03", "2026-06-04", "2026-06-05", "2026-06-06", "2026-06-07", "2026-06-08", "2026-06-09", "2026-06-10", "2026-06-11", "2026-06-12", "2026-06-13", "2026-06-14", "2026-06-15", "2026-06-16", "2026-06-17", "2026-06-18", "2026-06-19", "2026-06-20", "2026-06-21", "2026-06-22", "2026-06-23", "2026-06-24", "2026-06-25", "2026-06-26", "2026-06-27", "2026-06-28", "2026-06-29", "2026-06-30", "2026-07-01", "2026-07-02", "2026-07-03", "2026-07-04", "2026-07-05", "2026-07-06", "2026-07-07", "2026-07-08", "2026-07-09", "2026-07-10", "2026-07-11", "2026-07-12", "2026-07-13", "2026-07-14", "2026-07-15", "2026-07-16", "2026-07-17", "2026-07-18", "2026-07-19", "2026-07-20", "2026-07-21", "2026-07-22", "2026-07-23", "2026-07-24", "2026-07-25", "2026-07-26", "2026-07-27", "2026-07-28", "2026-07-29", "2026-07-30", "2026-07-31"], "aqi": [2.71, 2.42, 2.25, 2.46, 2.62, 2.92, 2.54, 2.54, 1.42, 1.75, 1.83, 1.38, 1.25, 1.46, 1.67, 1.58, 1.38, 1.33, 1.0, 1.61, 1.88, 1.92, 1.46, 1.58, 1.46, 1.46, 1.0, 1.83, 1.46, 1.58, 2.0, 2.12, 2.42, 1.83, 2.42, 2.04, 1.88, 1.42, 1.75, 1.5, 1.79, 2.0, 1.92, 1.75, 1.75, 1.62, 1.5, 1.88, 1.58, 1.67, 1.67, 1.0, 1.54, 1.38, 1.42, 1.42, 1.38, 1.46, 1.46, 1.58, 1.58, 1.71, 1.46, 1.54, 1.62, 1.5, 1.42, 1.58, 1.54, 1.88, 1.21, 1.79, 1.71, 1.21, 1.42, 1.62, 1.96, 1.96, 2.0, 2.13, 2.38, 2.0, 1.88, 1.96, 1.46, 1.75, 2.17, 2.0, 2.0, 2.25, 2.08, 2.0, 2.2, 2.5, 1.11, 1.56, 2.22, 2.3, 2.33, 1.78], "pm2_5": [5.91, 9.02, 11.09, 10.68, 17.17, 26.44, 6.98, 8.94, 3.06, 3.34, 1.99, 1.12, 2.57, 3.68, 2.95, 3.23, 2.32, 1.97, 3.38, 2.03, 1.55, 0.78, 1.39, 1.27, 0.58, 0.57, 0.5, 2.57, 2.31, 2.31, 4.37, 7.88, 14.62, 10.42, 10.52, 10.38, 7.0, 5.98, 5.24, 1.98, 1.18, 1.28, 1.3, 1.13, 1.32, 1.91, 2.05, 0.81, 0.51, 0.86, 1.64, 1.46, 3.11, 4.47, 3.75, 4.25, 4.08, 2.87, 3.35, 2.93, 2.74, 3.78, 4.03, 3.61, 3.24, 5.21, 2.55, 2.75, 4.84, 2.47, 1.91, 4.44, 2.83, 2.57, 2.18, 1.96, 4.77, 4.9, 4.08, 3.63, 4.89, 4.13, 3.82, 6.07, 6.06, 4.4, 4.3, 2.4, 2.7, 4.17, 4.33, 2.94, 3.03, 7.19, 2.37, 2.36, 4.47, 9.6, 9.81, 4.56]}}, "hourly_cycle": {"Antananarivo": [1.28, 1.23, 1.23, 1.2, 1.25, 1.25, 1.24, 1.08, 1.1, 1.09, 1.14, 1.16, 1.15, 1.08, 1.03, 1.04, 1.07, 1.14, 1.22, 1.25, 1.3, 1.25, 1.29, 1.25], "Beijing": [4.23, 4.31, 4.36, 4.39, 4.17, 4.03, 4.06, 4.1, 4.09, 4.08, 3.9, 3.78, 3.8, 3.83, 3.89, 3.92, 3.96, 4.0, 4.13, 4.21, 4.18, 4.22, 4.22, 4.2], "Delhi": [3.08, 3.19, 3.19, 3.21, 3.13, 3.25, 3.33, 3.2, 3.12, 3.05, 3.0, 3.0, 2.96, 2.84, 2.81, 2.81, 2.89, 2.93, 2.96, 2.97, 2.99, 3.06, 3.02, 3.08], "Los Angeles": [2.22, 2.25, 2.24, 2.22, 2.2, 2.21, 2.2, 2.2, 2.17, 2.16, 2.14, 2.13, 2.14, 2.14, 2.12, 2.11, 2.12, 2.11, 2.16, 2.18, 2.18, 2.21, 2.2, 2.2], "Paris": [1.48, 1.42, 1.37, 1.39, 1.34, 1.33, 1.28, 1.34, 1.37, 1.44, 1.97, 2.11, 2.18, 2.25, 2.26, 2.29, 2.28, 2.22, 2.25, 2.13, 1.93, 1.71, 1.65, 1.51]}, "correlation": {"labels": ["aqi", "pm2_5", "pm10", "co", "no2", "o3", "so2"], "matrix": [[1.0, 0.85, 0.86, 0.67, 0.54, 0.53, 0.69], [0.85, 1.0, 0.93, 0.75, 0.63, 0.28, 0.79], [0.86, 0.93, 1.0, 0.7, 0.57, 0.32, 0.69], [0.67, 0.75, 0.7, 1.0, 0.77, 0.01, 0.57], [0.54, 0.63, 0.57, 0.77, 1.0, -0.17, 0.67], [0.53, 0.28, 0.32, 0.01, -0.17, 1.0, 0.28], [0.69, 0.79, 0.69, 0.57, 0.67, 0.28, 1.0]]}, "distribution": {"Antananarivo": [1789, 393, 0, 0, 0], "Beijing": [2, 115, 491, 638, 912], "Delhi": [19, 513, 1018, 528, 57], "Los Angeles": [21, 1758, 404, 0, 0], "Paris": [767, 1147, 264, 4, 0]}};
+
+// ---- RESILIENT SCRIPT LOADER (tries several CDNs, falls back automatically) ----
+function loadScript(urls, i=0){
+  return new Promise((resolve, reject)=>{
+    if(i >= urls.length) return reject(new Error('Toutes les sources ont échoué: '+urls[0]));
+    const s = document.createElement('script');
+    s.src = urls[i];
+    s.onload = ()=>resolve();
+    s.onerror = ()=>{ s.remove(); loadScript(urls, i+1).then(resolve).catch(reject); };
+    document.head.appendChild(s);
+  });
+}
+const CHART_SOURCES = [
+  'https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.4/chart.umd.min.js',
+  'https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js',
+  'https://unpkg.com/chart.js@4.4.4/dist/chart.umd.min.js'
+];
+const LEAFLET_SOURCES = [
+  'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js',
+  'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js'
+];
+
+const CITY_COLOR = {
+  'Beijing': '#E2574C',
+  'Delhi': '#F2A93C',
+  'Los Angeles': '#3E7CB1',
+  'Paris': '#8B7FD1',
+  'Antananarivo': '#1F9D66'
+};
+
+function aqiColor(v){
+  const stops = [{p:1,c:[31,157,102]},{p:3,c:[242,169,60]},{p:5,c:[210,71,58]}];
+  let a,b;
+  if(v<=3){a=stops[0];b=stops[1];}else{a=stops[1];b=stops[2];}
+  const t = Math.max(0, Math.min(1,(v-a.p)/(b.p-a.p)));
+  const c = a.c.map((ch,i)=>Math.round(ch+(b.c[i]-ch)*t));
+  return `rgb(${c[0]},${c[1]},${c[2]})`;
+}
+
+// Chart/map instances live at this scope so the theme toggle (defined below)
+// can reach them once they exist, without a temporal-dead-zone error.
+let barChart = null, evoChart = null, map = null;
+const markers = {};
+const hourlyCharts = {};
+
+// ---- THEME (light / dark) ----
+function themeVar(name){
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}
+function setTheme(mode){
+  document.documentElement.setAttribute('data-theme', mode);
+  document.getElementById('icon-sun').style.display = mode === 'dark' ? 'none' : 'block';
+  document.getElementById('icon-moon').style.display = mode === 'dark' ? 'block' : 'none';
+  if(typeof refreshChartTheme === 'function') refreshChartTheme();
+}
+const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+setTheme(prefersDark ? 'dark' : 'light');
+document.getElementById('theme-toggle').addEventListener('click', ()=>{
+  const current = document.documentElement.getAttribute('data-theme');
+  setTheme(current === 'dark' ? 'light' : 'dark');
+});
+
+const worst = DATA.cities[0], best = DATA.cities[DATA.cities.length-1];
+
+document.getElementById('banner-sub').textContent =
+  `${DATA.meta.total_records.toLocaleString('fr-FR')} mesures · ${DATA.meta.n_cities} villes · ${DATA.meta.date_min} → ${DATA.meta.date_max}`;
+
+// ---- FILTER DROPDOWN ----
+const filterSelect = document.getElementById('city-filter');
+const optAll = document.createElement('option');
+optAll.value = 'all'; optAll.textContent = 'Toutes les villes';
+filterSelect.appendChild(optAll);
+DATA.cities.forEach(c=>{
+  const o = document.createElement('option');
+  o.value = c.ville; o.textContent = c.ville;
+  filterSelect.appendChild(o);
+});
+
+// ---- KPI CARDS ----
+const kpis = document.getElementById('kpis');
+const ecartVal = worst.aqi_mean/best.aqi_mean;
+kpis.innerHTML = `
+  <div class="kpi-card accent-neutral">
+    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3a9 9 0 1 0 9 9"/><path d="M12 3v9l6 3"/></svg>
+    <div class="num" data-target="${DATA.meta.global_aqi_mean}" data-dec="2">0</div>
+    <div class="label">AQI moyen global</div>
+  </div>
+  <div class="kpi-card accent-red">
+    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 21V10l4-3 4 3 4-5 4 4v12"/><path d="M3 21h18"/></svg>
+    <div class="city-num">${worst.ville}</div>
+    <div class="tag red">Ville la plus polluée</div>
+    <div class="quality">Qualité : ${worst.aqi_mean.toFixed(2)}</div>
+  </div>
+  <div class="kpi-card accent-green">
+    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 22V12"/><path d="M12 12C12 7 8 5 4 5c0 5 2 9 8 9z"/><path d="M12 12c0-4 3-6 8-6 0 4-2 8-8 8"/></svg>
+    <div class="city-num">${best.ville}</div>
+    <div class="tag green">Ville la plus propre</div>
+    <div class="quality">Qualité : ${best.aqi_mean.toFixed(2)}</div>
+  </div>
+  <div class="kpi-card accent-neutral">
+    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M7 17l5-5 5 5"/><path d="M7 7l5 5 5-5"/></svg>
+    <div class="num" data-target="${ecartVal.toFixed(1)}" data-dec="1" data-suffix="×">0</div>
+    <div class="label">Écart pollué / propre</div>
+  </div>
+`;
+
+// Animate KPI numbers counting up once their card scrolls into view
+function animateCount(el){
+  const target = parseFloat(el.dataset.target);
+  const dec = parseInt(el.dataset.dec || '0', 10);
+  const suffix = el.dataset.suffix || '';
+  const start = performance.now();
+  const duration = 900;
+  function tick(now){
+    const t = Math.min(1, (now - start) / duration);
+    const eased = 1 - Math.pow(1 - t, 3);
+    el.textContent = (target * eased).toFixed(dec) + suffix;
+    if(t < 1) requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+}
+document.querySelectorAll('.kpi-card .num[data-target]').forEach(animateCount);
+
+function refreshChartTheme(){
+  const grid = themeVar('--chart-grid');
+  const tick = themeVar('--chart-tick');
+  const ink = themeVar('--ink');
+  const inkDim = themeVar('--ink-dim');
+  const tooltipBg = themeVar('--tooltip-bg');
+  const tooltipText = themeVar('--tooltip-text');
+
+  if(barChart){
+    barChart.options.scales.x.grid.color = grid;
+    barChart.options.scales.x.ticks.color = tick;
+    barChart.options.scales.y.ticks.color = ink;
+    barChart.options.plugins.tooltip.backgroundColor = tooltipBg;
+    barChart.options.plugins.tooltip.titleColor = tooltipText;
+    barChart.options.plugins.tooltip.bodyColor = tooltipText;
+    barChart.update();
+  }
+  if(evoChart){
+    evoChart.options.scales.x.ticks.color = tick;
+    evoChart.options.scales.x.grid.color = grid;
+    evoChart.options.scales.y.ticks.color = tick;
+    evoChart.options.scales.y.grid.color = grid;
+    evoChart.options.plugins.legend.labels.color = inkDim;
+    evoChart.options.plugins.tooltip.backgroundColor = tooltipBg;
+    evoChart.options.plugins.tooltip.titleColor = tooltipText;
+    evoChart.options.plugins.tooltip.bodyColor = tooltipText;
+    evoChart.update();
+  }
+}
+
+// All visuals that depend on Chart.js / Leaflet are built here, once the
+// resilient loader has attempted every CDN source (success or failure).
+function initVisuals(){
+
+// ---- BAR CHART ----
+const sortedCities = [...DATA.cities].sort((a,b)=>b.aqi_mean-a.aqi_mean);
+try{
+  if(typeof Chart === 'undefined') throw new Error('Chart.js non chargé (pas de connexion internet ?)');
+  const barCtx = document.getElementById('chart-bar').getContext('2d');
+  barChart = new Chart(barCtx, {
+    type:'bar',
+    data:{
+      labels: sortedCities.map(c=>c.ville),
+      datasets:[{
+        data: sortedCities.map(c=>c.aqi_mean),
+        backgroundColor: sortedCities.map(c=>aqiColor(c.aqi_mean)),
+        borderRadius:6, barThickness:22
+      }]
+    },
+    options:{
+      indexAxis:'y', responsive:true, maintainAspectRatio:false,
+      plugins:{legend:{display:false}, tooltip:{backgroundColor:themeVar('--tooltip-bg'), titleColor:themeVar('--tooltip-text'), bodyColor:themeVar('--tooltip-text'), padding:10, cornerRadius:8}},
+      scales:{
+        x:{grid:{color:themeVar('--chart-grid')}, ticks:{color:themeVar('--chart-tick'), font:{family:'Inter', size:11}}},
+        y:{grid:{display:false}, ticks:{color:themeVar('--ink'), font:{family:'Inter', size:13, weight:600}}}
+      }
+    }
+  });
+}catch(e){
+  console.error('Bar chart error:', e);
+  document.getElementById('chart-bar').closest('.panel-body').innerHTML =
+    '<p style="color:#98A2B3; font-size:13px; padding:20px 0;">Graphique indisponible (connexion internet requise pour Chart.js). Réessayez une fois en ligne, ou après déploiement sur Vercel.</p>';
+}
+
+// ---- MAP ----
+try{
+  if(typeof L === 'undefined') throw new Error('Leaflet non chargé (pas de connexion internet ?)');
+  map = L.map('map', {zoomControl:false, attributionControl:false, scrollWheelZoom:false}).setView([20,10], 1.4);
+
+  const TILE_SOURCES = [
+    'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
+    'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+    'https://tiles.stadiamaps.com/tiles/alidade_smooth/{z}/{x}/{y}{r}.png'
+  ];
+  let tileIndex = 0;
+  let tileErrors = 0;
+  let currentTiles = L.tileLayer(TILE_SOURCES[tileIndex], {maxZoom:19}).addTo(map);
+  currentTiles.on('tileerror', ()=>{
+    tileErrors++;
+    if(tileErrors > 5 && tileIndex < TILE_SOURCES.length - 1){
+      tileIndex++;
+      map.removeLayer(currentTiles);
+      currentTiles = L.tileLayer(TILE_SOURCES[tileIndex], {maxZoom:19}).addTo(map);
+      tileErrors = 0;
+    }
+  });
+
+  DATA.cities.forEach(c=>{
+    const radius = 8 + (c.aqi_mean/worst.aqi_mean)*14;
+    const marker = L.circleMarker([c.lat, c.lon], {
+      radius: radius,
+      fillColor: aqiColor(c.aqi_mean),
+      color:'#fff', weight:2, fillOpacity:0.85
+    }).addTo(map);
+    marker.bindPopup(`<b>${c.ville}</b><br>AQI moyen : ${c.aqi_mean.toFixed(2)}`);
+    marker.on('click', ()=>{ filterSelect.value = c.ville; filterSelect.dispatchEvent(new Event('change')); });
+    markers[c.ville] = marker;
+  });
+}catch(e){
+  console.error('Map error:', e);
+  document.getElementById('map').outerHTML =
+    '<div style="padding:20px; color:#98A2B3; font-size:13px;">Carte indisponible (connexion internet requise). Réessayez une fois en ligne, ou après déploiement sur Vercel.</div>';
+}
+
+// ---- EVOLUTION CHART ----
+try{
+  if(typeof Chart === 'undefined') throw new Error('Chart.js non chargé');
+  const allDates = DATA.daily_series[DATA.cities[0].ville].dates;
+  const evoCtx = document.getElementById('chart-evolution').getContext('2d');
+  evoChart = new Chart(evoCtx, {
+    type:'line',
+    data:{
+      labels: allDates,
+      datasets: DATA.cities.map(c=>({
+        label:c.ville, data: DATA.daily_series[c.ville].aqi,
+        borderColor: CITY_COLOR[c.ville], backgroundColor:CITY_COLOR[c.ville],
+        borderWidth:2.4, pointRadius:0, tension:.3
+      }))
+    },
+    options:{
+      responsive:true, maintainAspectRatio:false, interaction:{mode:'index', intersect:false},
+      plugins:{
+        legend:{position:'top', labels:{color:themeVar('--ink-dim'), usePointStyle:true, font:{family:'Inter', size:12}}},
+        tooltip:{backgroundColor:themeVar('--tooltip-bg'), titleColor:themeVar('--tooltip-text'), bodyColor:themeVar('--tooltip-text'), padding:10, cornerRadius:8}
+      },
+      scales:{
+        x:{ticks:{color:themeVar('--chart-tick'), maxTicksLimit:8, font:{size:10.5}}, grid:{color:themeVar('--chart-grid')}},
+        y:{ticks:{color:themeVar('--chart-tick'), font:{size:10.5}}, grid:{color:themeVar('--chart-grid')}, min:0, max:5.5}
+      }
+    }
+  });
+}catch(e){
+  console.error('Evolution chart error:', e);
+}
+
+// ---- SMALL MULTIPLES ----
+const multiples = document.getElementById('multiples');
+try{
+  if(typeof Chart === 'undefined') throw new Error('Chart.js non chargé');
+  DATA.cities.forEach(c=>{
+    const wrap = document.createElement('div');
+    wrap.className = 'mchart'; wrap.id = 'm-'+c.ville.replace(/\s/g,'');
+    wrap.innerHTML = `<div class="mtitle"><span class="name">${c.ville}</span><span class="val">${c.aqi_mean.toFixed(2)}</span></div><div class="mbox"><canvas></canvas></div>`;
+    multiples.appendChild(wrap);
+    const cv = wrap.querySelector('canvas');
+    hourlyCharts[c.ville] = new Chart(cv.getContext('2d'), {
+      type:'line',
+      data:{ labels:Array.from({length:24},(_,i)=>i),
+        datasets:[{ data:DATA.hourly_cycle[c.ville], borderColor:CITY_COLOR[c.ville],
+          backgroundColor:CITY_COLOR[c.ville]+'22', fill:true, borderWidth:2, pointRadius:0, tension:.35 }]
+      },
+      options:{responsive:true, maintainAspectRatio:false,
+        plugins:{legend:{display:false}, tooltip:{enabled:false}},
+        scales:{x:{display:false}, y:{display:false, min:0}}}
+    });
+  });
+}catch(e){
+  console.error('Small multiples error:', e);
+  multiples.innerHTML = '<p style="color:#98A2B3; font-size:13px;">Graphiques indisponibles (connexion internet requise).</p>';
+}
+
+// ---- TABLE ----
+const tbody = document.getElementById('table-body');
+const cols = [
+  {key:'aqi_mean', dec:2, max:Math.max(...DATA.cities.map(c=>c.aqi_mean))},
+  {key:'pm2_5_mean', dec:1, max:Math.max(...DATA.cities.map(c=>c.pm2_5_mean))},
+  {key:'pm10_mean', dec:1, max:Math.max(...DATA.cities.map(c=>c.pm10_mean))},
+  {key:'co_mean', dec:0, max:Math.max(...DATA.cities.map(c=>c.co_mean))},
+  {key:'no2_mean', dec:2, max:Math.max(...DATA.cities.map(c=>c.no2_mean))},
+  {key:'o3_mean', dec:1, max:Math.max(...DATA.cities.map(c=>c.o3_mean))},
+  {key:'so2_mean', dec:2, max:Math.max(...DATA.cities.map(c=>c.so2_mean))}
+];
+function renderTable(){
+  tbody.innerHTML = '';
+  DATA.cities.forEach(c=>{
+    const tr = document.createElement('tr');
+    tr.id = 'row-'+c.ville.replace(/\s/g,'');
+    let cells = `<td class="city-cell"><span class="dot" style="background:${CITY_COLOR[c.ville]}"></span>${c.ville}</td>`;
+    cols.forEach(col=>{
+      const v = c[col.key];
+      const pct = Math.max(6,(v/col.max)*100);
+      cells += `<td class="bar-cell"><div class="track"></div><div class="fill" style="width:${pct}%; background:${CITY_COLOR[c.ville]}"></div><span class="numv">${v.toFixed(col.dec)}</span></td>`;
+    });
+    tr.innerHTML = cells;
+    tbody.appendChild(tr);
+  });
+}
+renderTable();
+
+// ---- HEATMAP ----
+const heat = document.getElementById('heatmap');
+const labels = DATA.correlation.labels;
+const matrix = DATA.correlation.matrix;
+heat.appendChild(document.createElement('div'));
+labels.forEach(l=>{ const d=document.createElement('div'); d.className='hcell head'; d.textContent=l.replace('_','.'); heat.appendChild(d); });
+labels.forEach((rowLabel,i)=>{
+  const rh=document.createElement('div'); rh.className='hcell rowhead'; rh.textContent=rowLabel.replace('_','.'); heat.appendChild(rh);
+  matrix[i].forEach(val=>{
+    const d=document.createElement('div'); d.className='hcell';
+    const t=(val+1)/2;
+    const r=Math.round(255+t*(27-255)), g=Math.round(255+t*(62-255)), b=Math.round(255+t*(140-255));
+    d.style.background=`rgb(${r},${g},${b})`;
+    d.style.color = t>0.5 ? '#fff' : '#101828';
+    d.textContent = val.toFixed(2);
+    heat.appendChild(d);
+  });
+});
+
+// ---- FILTER INTERACTIVITY ----
+filterSelect.addEventListener('change', ()=>{
+  const val = filterSelect.value;
+  // highlight bar chart
+  if(barChart){
+    barChart.data.datasets[0].backgroundColor = sortedCities.map(c=>
+      val==='all' || c.ville===val ? aqiColor(c.aqi_mean) : '#E4E8F1'
+    );
+    barChart.update();
+  }
+  // highlight evolution lines
+  if(evoChart){
+    evoChart.data.datasets.forEach((ds,i)=>{
+      const c = DATA.cities[i];
+      ds.borderColor = (val==='all' || c.ville===val) ? CITY_COLOR[c.ville] : '#E4E8F1';
+      ds.borderWidth = (val==='all' || c.ville===val) ? 2.4 : 1.2;
+    });
+    evoChart.update();
+  }
+  // highlight table row
+  DATA.cities.forEach(c=>{
+    const row = document.getElementById('row-'+c.ville.replace(/\s/g,''));
+    if(row) row.style.opacity = (val==='all' || c.ville===val) ? '1' : '0.35';
+  });
+  // highlight hourly panel
+  DATA.cities.forEach(c=>{
+    const panel = document.getElementById('m-'+c.ville.replace(/\s/g,''));
+    if(panel) panel.style.opacity = (val==='all' || c.ville===val) ? '1' : '0.35';
+  });
+  // map: open popup + pan
+  if(map){
+    if(val!=='all'){
+      const c = DATA.cities.find(x=>x.ville===val);
+      map.flyTo([c.lat, c.lon], 3.2, {duration:0.6});
+      if(markers[val]) markers[val].openPopup();
+    } else {
+      map.flyTo([20,10], 1.4, {duration:0.6});
+    }
+  }
+});
+
+} // end initVisuals
+
+Promise.allSettled([loadScript(CHART_SOURCES), loadScript(LEAFLET_SOURCES)]).then(initVisuals);
+
+// ---- SCROLL REVEAL ----
+const revealObserver = new IntersectionObserver((entries)=>{
+  entries.forEach(entry=>{
+    if(entry.isIntersecting){
+      entry.target.classList.add('in');
+      revealObserver.unobserve(entry.target);
+    }
+  });
+}, {threshold:0.12});
+document.querySelectorAll('.reveal').forEach(el=>revealObserver.observe(el));
+</script>
+</body>
+</html>
